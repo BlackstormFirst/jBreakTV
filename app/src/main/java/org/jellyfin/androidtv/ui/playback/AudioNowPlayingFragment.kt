@@ -23,9 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -153,9 +151,7 @@ fun AudioNowPlayingScreen(
 		modifier = Modifier.fillMaxSize()
 	) {
 		Column(
-			modifier = Modifier
-				.fillMaxSize()
-				.verticalScroll(rememberScrollState())
+			modifier = Modifier.fillMaxSize()
 		) {
 			// Top Header Row: Title on TOP LEFT, Home Button + Clock on TOP RIGHT
 			Row(
