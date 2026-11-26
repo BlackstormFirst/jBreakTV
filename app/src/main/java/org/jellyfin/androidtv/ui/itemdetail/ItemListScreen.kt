@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,9 +37,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import androidx.compose.ui.zIndex
+import org.jellyfin.androidtv.data.service.BackgroundService
 import org.jellyfin.androidtv.ui.composable.item.ItemContextMenu
 import org.jellyfin.androidtv.ui.composable.modifier.itemCardClickable
 import org.jellyfin.androidtv.ui.itemhandling.BaseItemDtoBaseRowItem
+import org.jellyfin.androidtv.ui.itemhandling.ItemLauncher
+import org.jellyfin.androidtv.ui.presentation.composable.BaseRowItemCard
 import org.jellyfin.androidtv.ui.shared.toolbar.ToolbarClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -254,6 +259,10 @@ private fun rememberPivotBringIntoViewSpec(): BringIntoViewSpec {
 fun ItemListScreen(
 	baseItem: BaseItemDto?,
 	items: List<BaseItemDto>,
+	artistAlbums: List<BaseItemDto> = emptyList(),
+	artistNameForTitle: String? = null,
+	genreAlbums: List<BaseItemDto> = emptyList(),
+	genreNameForTitle: String? = null,
 	currentlyPlayingItemId: UUID?,
 	hasAudioQueue: Boolean,
 	onPlayAllClick: () -> Unit,
@@ -269,6 +278,8 @@ fun ItemListScreen(
 ) {
 	val context = LocalContext.current
 	val imageHelper = koinInject<ImageHelper>()
+	val itemLauncher = koinInject<ItemLauncher>()
+	val backgroundService = koinInject<BackgroundService>()
 	val listState = rememberLazyListState()
 	val pivotBringIntoViewSpec = rememberPivotBringIntoViewSpec()
 	val playButtonFocusRequester = remember { FocusRequester() }
@@ -853,6 +864,148 @@ fun ItemListScreen(
 											}
 										}
 									)
+								}
+							}
+						}
+					}
+				}
+
+				// Row 1: More from Artist ("Plus de NomInterprète")
+				if (artistAlbums.isNotEmpty() && !artistNameForTitle.isNullOrBlank()) {
+					item(key = "row_artist_albums") {
+						Column(
+							modifier = Modifier
+								.fillMaxWidth()
+								.padding(top = 28.dp, bottom = 12.dp)
+						) {
+							Text(
+								text = "Plus de $artistNameForTitle",
+								style = JellyfinTheme.typography.listHeader.copy(
+									color = JellyfinTheme.colorScheme.listHeader,
+									fontWeight = FontWeight.Bold
+								),
+								modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+							)
+
+							LazyRow(
+								modifier = Modifier.focusRestorer(),
+								contentPadding = PaddingValues(horizontal = 16.dp),
+								horizontalArrangement = Arrangement.spacedBy(16.dp)
+							) {
+								items(artistAlbums, key = { it.id }) { albumItem ->
+									val cardFocusRequester = remember { FocusRequester() }
+									val rowItem = remember(albumItem) { BaseItemDtoBaseRowItem(albumItem) }
+									val interactionSource = remember { MutableInteractionSource() }
+									val isFocusedState by interactionSource.collectIsFocusedAsState()
+									var isFocusedInternal by remember { mutableStateOf(false) }
+									val isFocused = isFocusedState || isFocusedInternal
+									var showContextMenu by remember { mutableStateOf(false) }
+
+									Box(
+										modifier = Modifier
+											.focusRequester(cardFocusRequester)
+											.zIndex(if (isFocused) 1f else 0f)
+											.onFocusChanged { focusState ->
+												isFocusedInternal = focusState.isFocused
+												if (focusState.isFocused) {
+													backgroundService.setBackground(albumItem, fallbackToSplashscreen = true)
+												}
+											}
+											.itemCardClickable(
+												interactionSource = interactionSource,
+												onClick = {
+													itemLauncher.launch(rowItem, null, context)
+												},
+												onLongClick = {
+													showContextMenu = true
+												}
+											)
+									) {
+										BaseRowItemCard(
+											item = rowItem,
+											focused = isFocused
+										)
+
+										if (showContextMenu) {
+											ItemContextMenu(
+												item = rowItem,
+												expanded = showContextMenu,
+												onDismissRequest = { showContextMenu = false },
+												focusRequester = cardFocusRequester
+											)
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+
+				// Row 2: More from Genre ("Plus de Genre")
+				if (genreAlbums.isNotEmpty() && !genreNameForTitle.isNullOrBlank()) {
+					item(key = "row_genre_albums") {
+						Column(
+							modifier = Modifier
+								.fillMaxWidth()
+								.padding(top = 28.dp, bottom = 28.dp)
+						) {
+							Text(
+								text = "Plus de $genreNameForTitle",
+								style = JellyfinTheme.typography.listHeader.copy(
+									color = JellyfinTheme.colorScheme.listHeader,
+									fontWeight = FontWeight.Bold
+								),
+								modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+							)
+
+							LazyRow(
+								modifier = Modifier.focusRestorer(),
+								contentPadding = PaddingValues(horizontal = 16.dp),
+								horizontalArrangement = Arrangement.spacedBy(16.dp)
+							) {
+								items(genreAlbums, key = { it.id }) { albumItem ->
+									val cardFocusRequester = remember { FocusRequester() }
+									val rowItem = remember(albumItem) { BaseItemDtoBaseRowItem(albumItem) }
+									val interactionSource = remember { MutableInteractionSource() }
+									val isFocusedState by interactionSource.collectIsFocusedAsState()
+									var isFocusedInternal by remember { mutableStateOf(false) }
+									val isFocused = isFocusedState || isFocusedInternal
+									var showContextMenu by remember { mutableStateOf(false) }
+
+									Box(
+										modifier = Modifier
+											.focusRequester(cardFocusRequester)
+											.zIndex(if (isFocused) 1f else 0f)
+											.onFocusChanged { focusState ->
+												isFocusedInternal = focusState.isFocused
+												if (focusState.isFocused) {
+													backgroundService.setBackground(albumItem, fallbackToSplashscreen = true)
+												}
+											}
+											.itemCardClickable(
+												interactionSource = interactionSource,
+												onClick = {
+													itemLauncher.launch(rowItem, null, context)
+												},
+												onLongClick = {
+													showContextMenu = true
+												}
+											)
+									) {
+										BaseRowItemCard(
+											item = rowItem,
+											focused = isFocused
+										)
+
+										if (showContextMenu) {
+											ItemContextMenu(
+												item = rowItem,
+												expanded = showContextMenu,
+												onDismissRequest = { showContextMenu = false },
+												focusRequester = cardFocusRequester
+											)
+										}
+									}
 								}
 							}
 						}

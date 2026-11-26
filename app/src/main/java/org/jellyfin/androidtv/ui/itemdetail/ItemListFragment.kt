@@ -18,7 +18,6 @@ import androidx.fragment.app.Fragment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.data.repository.ItemMutationRepository
 import org.jellyfin.androidtv.data.repository.ItemRepository
 import org.jellyfin.androidtv.data.service.BackgroundService
@@ -40,6 +39,7 @@ import org.jellyfin.sdk.api.client.extensions.userLibraryApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
+import org.jellyfin.sdk.model.api.SortOrder
 import org.koin.android.ext.android.inject
 import java.util.UUID
 
@@ -75,11 +75,20 @@ class ItemListFragment : Fragment() {
 		val coroutineScope = rememberCoroutineScope()
 		var baseItem by remember { mutableStateOf<BaseItemDto?>(null) }
 		var items by remember { mutableStateOf<List<BaseItemDto>>(emptyList()) }
+		var artistAlbums by remember { mutableStateOf<List<BaseItemDto>>(emptyList()) }
+		var artistNameForTitle by remember { mutableStateOf<String?>(null) }
+		var genreAlbums by remember { mutableStateOf<List<BaseItemDto>>(emptyList()) }
+		var genreNameForTitle by remember { mutableStateOf<String?>(null) }
 		var currentlyPlayingItemId by remember { mutableStateOf<UUID?>(null) }
 		val hasAudioQueue = remember { mediaManager.hasAudioQueueItems() }
 
 		// Load item & playlist items
 		LaunchedEffect(itemId) {
+			artistAlbums = emptyList()
+			artistNameForTitle = null
+			genreAlbums = emptyList()
+			genreNameForTitle = null
+
 			if (itemId != null) {
 				try {
 					val loadedItem = withContext(Dispatchers.IO) {
@@ -118,6 +127,57 @@ class ItemListFragment : Fragment() {
 								.thenBy { it.indexNumber ?: Int.MAX_VALUE }
 						)
 					}
+
+					// Load Row 1: Artist Albums ("Plus de ArtistName")
+					val artistId = loadedItem.albumArtists?.firstOrNull()?.id
+						?: loadedItem.artistItems?.firstOrNull()?.id
+					val artistName = loadedItem.albumArtists?.firstOrNull()?.name
+						?: loadedItem.artistItems?.firstOrNull()?.name
+						?: loadedItem.albumArtist
+						?: loadedItem.artists?.firstOrNull()
+
+					if (artistId != null || !artistName.isNullOrBlank()) {
+						try {
+							val loadedArtistAlbums = withContext(Dispatchers.IO) {
+								api.itemsApi.getItems(
+									artistIds = if (artistId != null) setOf(artistId) else null,
+									artists = if (artistId == null && !artistName.isNullOrBlank()) setOf(artistName) else null,
+									includeItemTypes = setOf(BaseItemKind.MUSIC_ALBUM),
+									recursive = true,
+									fields = ItemRepository.browseFields,
+									sortBy = setOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME),
+									sortOrder = setOf(SortOrder.DESCENDING, SortOrder.ASCENDING),
+								).content.items.filter { it.id != loadedItem.id }.distinctBy { it.id }
+							}
+							artistAlbums = loadedArtistAlbums
+							artistNameForTitle = artistName
+						} catch (t: Throwable) {
+							timber.log.Timber.e(t, "Failed to load artist albums")
+						}
+					}
+
+					// Load Row 2: Genre Albums ("Plus de GenreName")
+					val genreName = loadedItem.genres?.firstOrNull { it.isNotBlank() }
+						?: loadedItem.genreItems?.firstOrNull()?.name
+
+					if (!genreName.isNullOrBlank()) {
+						try {
+							val loadedGenreAlbums = withContext(Dispatchers.IO) {
+								api.itemsApi.getItems(
+									genres = setOf(genreName),
+									includeItemTypes = setOf(BaseItemKind.MUSIC_ALBUM),
+									recursive = true,
+									fields = ItemRepository.browseFields,
+									sortBy = setOf(ItemSortBy.RANDOM),
+									limit = 50,
+								).content.items.filter { it.id != loadedItem.id }.distinctBy { it.id }.take(20)
+							}
+							genreAlbums = loadedGenreAlbums
+							genreNameForTitle = genreName
+						} catch (t: Throwable) {
+							timber.log.Timber.e(t, "Failed to load genre albums")
+						}
+					}
 				} catch (t: Throwable) {
 					timber.log.Timber.e(t, "Failed to load item list")
 				}
@@ -147,6 +207,10 @@ class ItemListFragment : Fragment() {
 		ItemListScreen(
 			baseItem = baseItem,
 			items = items,
+			artistAlbums = artistAlbums,
+			artistNameForTitle = artistNameForTitle,
+			genreAlbums = genreAlbums,
+			genreNameForTitle = genreNameForTitle,
 			currentlyPlayingItemId = currentlyPlayingItemId,
 			hasAudioQueue = hasAudioQueue,
 			onPlayAllClick = {
