@@ -4,7 +4,12 @@ plugins {
 
 android {
 	namespace = "org.jellyfin.playback.media3.session"
-	compileSdk = libs.versions.android.compileSdk.get().toInt()
+	compileSdk {
+		val (major, minor) = parseCompileSdk(libs.versions.android.compileSdk.get())
+		version = release(major) {
+			minorApiLevel = minor
+		}
+	}
 
 	defaultConfig {
 		minSdk = libs.versions.android.minSdk.get().toInt()

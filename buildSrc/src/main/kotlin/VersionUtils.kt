@@ -63,3 +63,13 @@ fun getVersionCode(versionName: String): Int {
 
 	return code
 }
+
+/**
+ * Parse a compile SDK version string such as "37" or "37.2" into its major and optional minor API levels.
+ */
+fun parseCompileSdk(version: String): Pair<Int, Int?> {
+	val parts = version.split('.')
+	val major = parts.first().toInt()
+	val minor = parts.getOrNull(1)?.toInt()
+	return major to minor
+}
